@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Second Brain AI</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body,#root{height:100%}
+body{margin:0;background:#07050d;color:#e9e5f5;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+background-image:radial-gradient(900px 500px at 85% -10%,rgba(147,51,234,.22),transparent),radial-gradient(700px 500px at -5% 105%,rgba(192,38,211,.14),transparent)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.022));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.08)}
+.neon{background:linear-gradient(135deg,#9333ea,#c026d3);box-shadow:0 0 22px rgba(168,85,247,.45)}
+.neon:hover{box-shadow:0 0 30px rgba(192,38,211,.65)}
+.fade{animation:fade .45s both}.pop{animation:pop .22s both}
+@keyframes fade{from{opacity:0;transform:translateY(10px)}}
+@keyframes pop{from{opacity:0;transform:scale(.96)}}
+@keyframes blink{50%{opacity:.2}}
+.dot{animation:blink 1s infinite}
+.inp{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:.6rem .85rem;outline:none;width:100%;color:inherit;transition:.2s}
+.inp:focus{border-color:#a855f7;box-shadow:0 0 0 3px rgba(168,85,247,.2)}
+.inp::placeholder{color:#7d7694}
+select.inp option{background:#14101f}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:rgba(168,85,247,.3);border-radius:8px}
+.side{padding-top:env(safe-area-inset-top,0px)}
+[dir=rtl] body{font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",system-ui,sans-serif}
+[dir=rtl] .rtlf{transform:scaleX(-1)}
+[dir=rtl] .side{left:auto;right:0}
+[dir=rtl] .text-left{text-align:right}
+[dir=rtl] .uppercase{text-transform:none}
+[dir=rtl] .tracking-wider{letter-spacing:0}
+@media(max-width:767px){[dir=rtl] .-translate-x-full{--tw-translate-x:100%}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/plain" id="src">
+const {useState,useEffect,useMemo,useRef} = React;
+
+/* ───────────── types ───────────── */
+type View = 'dash'|'chat'|'notes'|'projects'|'graph';
+type Note = {id:string;title:string;body:string;tags:string[];kind:'note'|'idea';pinned:boolean;updated:string;at:number;created:number};
+type Task = {id:string;title:string;project:string;status:'todo'|'doing'|'done'};
+type Project = {id:string;name:string;color:string};
+type Msg = {role:'user'|'ai';text:string;src?:string[]};
+
+/* ───────────── sample data ───────────── */
+const NOTES0:Note[] = [
+ {id:'n1',title:'Compounding knowledge',body:'Every note I write is an investment. Linking ideas turns isolated facts into a network that grows in value. Review weekly to strengthen connections.',tags:['learning','pkm'],kind:'note',pinned:true,updated:'2h ago'},
+ {id:'n2',title:'Spaced repetition for founders',body:'Apply spaced repetition to customer insights, not just flashcards. Resurface interview quotes at 1, 7 and 30 days to spot patterns early.',tags:['learning','startup','pkm'],kind:'idea',pinned:false,updated:'5h ago'},
+ {id:'n3',title:'Q1 launch strategy',body:'Launch with a private beta of 200 teams, collect onboarding feedback, then open a public waitlist. Pricing anchored on seats with a generous free tier.',tags:['startup','product','pricing'],kind:'note',pinned:true,updated:'Yesterday'},
+ {id:'n4',title:'AI meeting summarizer',body:'Auto-generate decisions, owners and deadlines from meeting transcripts and push them straight into the project board.',tags:['ai','product','productivity'],kind:'idea',pinned:false,updated:'Yesterday'},
+ {id:'n5',title:'Deep work rituals',body:'Two 90-minute blocks before noon, phone in another room, shutdown ritual at 6pm. Protect mornings for creation, afternoons for communication.',tags:['productivity','habits'],kind:'note',pinned:false,updated:'2d ago'},
+ {id:'n6',title:'Pricing psychology',body:'Decoy tiers raise conversion on the middle plan. An annual discount of 20% outperformed a free-month promo in our last test.',tags:['pricing','product','startup'],kind:'note',pinned:false,updated:'3d ago'},
+ {id:'n7',title:'Retrieval-augmented notes',body:'Embed every note and retrieve top matches to ground the assistant, with citations back to the original source.',tags:['ai','pkm'],kind:'idea',pinned:false,updated:'3d ago'},
+ {id:'n8',title:'Reading list: systems thinking',body:'Thinking in Systems, The Fifth Discipline, and Antifragile. Focus on feedback loops and leverage points.',tags:['learning','books'],kind:'note',pinned:false,updated:'4d ago'},
+ {id:'n9',title:'Morning routine experiment',body:'Walk 20 minutes, no phone for the first hour, journal three priorities. Energy is noticeably higher on days I follow it.',tags:['habits','productivity'],kind:'note',pinned:false,updated:'5d ago'},
+ {id:'n10',title:'Design system tokens',body:'Standardize spacing on an 8px grid, define semantic color tokens, and document motion curves for a consistent feel.',tags:['design','product'],kind:'note',pinned:false,updated:'1w ago'},
+];
+const PROJECTS:Project[] = [
+ {id:'p1',name:'Second Brain Launch',color:'#a855f7'},
+ {id:'p2',name:'AI Research Sprint',color:'#22d3ee'},
+ {id:'p3',name:'Personal Growth',color:'#f472b6'},
+];
+const TASKS0:Task[] = [
+ {id:'t1',title:'Finalize onboarding flow',project:'p1',status:'doing'},
+ {id:'t2',title:'Write launch announcement',project:'p1',status:'todo'},
+ {id:'t3',title:'Set up private beta waitlist',project:'p1',status:'done'},
+ {id:'t4',title:'Pricing page A/B test',project:'p1',status:'todo'},
+ {id:'t5',title:'Prototype note embeddings',project:'p2',status:'doing'},
+ {id:'t6',title:'Benchmark retrieval quality',project:'p2',status:'todo'},
+ {id:'t7',title:'Review RAG papers',project:'p2',status:'done'},
+ {id:'t8',title:'Draft citation UI for answers',project:'p2',status:'todo'},
+ {id:'t9',title:'Weekly review ritual',project:'p3',status:'doing'},
+ {id:'t10',title:'Finish systems thinking book',project:'p3',status:'todo'},
+ {id:'t11',title:'Morning routine, 30-day streak',project:'p3',status:'done'},
+];
+const SUGGEST = ['Explain quantum computing simply','Plan a 3-day trip to Istanbul','What am I working on?','Give me a weekly study plan'];
+
+/* ───────────── helpers ───────────── */
+const uid = () => Math.random().toString(36).slice(2,9);
+const load = (k:string,d:any) => { try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } };
+const save = (k:string,v:any) => { try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+const ago = (t:number) => { const m=Math.floor((Date.now()-t)/6e4); if(m<1) return 'Just now'; if(m<60) return m+'m ago'; const h=Math.floor(m/60); if(h<24) return h+'h ago'; if(h<48) return 'Yesterday'; const d=Math.floor(h/24); return d<14?d+'d ago':Math.floor(d/7)+'w ago'; };
+const fromLabel = (s:string) => { const n=parseInt((s.match(/\d+/)||['0'])[0]); return /Just/.test(s)?0:/Yesterday/.test(s)?28*36e5:/h ago/.test(s)?n*36e5:/d ago/.test(s)?n*864e5:/w ago/.test(s)?n*6048e5:0; };
+const norm = (n:any):Note => { if(n.at) return n; const t=Date.now()-fromLabel(n.updated||''); return {...n,at:t,created:t}; };
+const fmtB = (b:number) => b<1024?b+' B':(b/1024).toFixed(1)+' KB';
+const P:Record<string,string> = {
+ home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+ chat:'<path d="M21 12a8 8 0 01-11.5 7.2L3 21l1.8-6.5A8 8 0 1121 12z"/>',
+ note:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>',
+ kanban:'<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/>',
+ graph:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l4 8M17 10l-4 6"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+ pin:'<path d="M12 17v5M8 3h8l-1 7 3 4H6l3-4z"/>',
+ trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+ menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',
+ spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+ left:'<path d="M15 6l-6 6 6 6"/>',
+ right:'<path d="M9 6l6 6-6 6"/>',
+ bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z"/>',
+};
+const Icon = ({n,c=''}:{n:string;c?:string}) => (
+ <svg className={'w-5 h-5 shrink-0 '+(n==='left'||n==='right'?'rtlf ':'')+c} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{__html:P[n]}}/>
+);
+const Tag = ({t,on,onClick}:{t:string;on?:boolean;onClick?:()=>void}) => (
+ <button onClick={onClick} className={'px-2.5 py-0.5 rounded-full text-xs border transition '+(on?'bg-purple-500/30 border-purple-400 text-purple-100':'border-white/10 text-purple-200/70 hover:border-purple-400/60 hover:text-white')}>#{t}</button>
+);
+const Btn = ({children,onClick,neon,className=''}:{children:any;onClick?:()=>void;neon?:boolean;className?:string}) => (
+ <button onClick={onClick} className={'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition active:scale-95 '+(neon?'neon text-white ':'glass hover:bg-white/10 ')+className}>{children}</button>
+);
+
+/* ───────────── AI engine (local retrieval over your notes) ───────────── */
+/* ───────────── i18n: English / العربية (RTL) ───────────── */
+const AR:Record<string,string> = {
+ 'Second Brain':'العقل الثاني','AI knowledge OS':'نظام المعرفة الذكي','Search…':'بحث…','Search':'بحث','New idea':'فكرة جديدة',
+ 'Dashboard':'لوحة التحكم','AI Chat':'المحادثة الذكية','Notes & Ideas':'الملاحظات والأفكار','Projects':'المشاريع','Knowledge Graph':'خريطة المعرفة',
+ 'Brain capacity':'سعة الدماغ','3.8 GB of 10 GB used':'استُخدم 3.8 من 10 غيغابايت','Collapse':'طيّ',
+ 'Good evening, Alex':'مساء الخير، أليكس','Your second brain holds':'يحتفظ عقلك الثاني بـ','thoughts and':'فكرة و','connections.':'ارتباط.',
+ 'Notes':'الملاحظات','Ideas':'الأفكار','Active tasks':'المهام النشطة','Connections':'الارتباطات',
+ 'Quick capture':'تدوين سريع','Capture a thought or idea… press Enter':'دوّن فكرة أو خاطرة… ثم اضغط Enter','Capture':'تدوين',
+ 'Recent notes':'أحدث الملاحظات','View all →':'عرض الكل ←','AI insight':'رؤية ذكية','Your notes on':'ملاحظاتك عن','pricing':'التسعير','and':'و','launch strategy':'استراتيجية الإطلاق',
+ 'overlap heavily. Want a synthesized plan?':'تتداخل كثيرًا. هل تريد خطة موحّدة؟','Ask Second Brain':'اسأل العقل الثاني','Captures this week':'التدوينات هذا الأسبوع',
+ 'Project progress':'تقدّم المشاريع','Open board →':'فتح اللوحة ←','Second Brain Launch':'إطلاق العقل الثاني','AI Research Sprint':'سباق أبحاث الذكاء الاصطناعي','Personal Growth':'النمو الشخصي',
+ 'Yesterday':'أمس','Just now':'الآن',
+ 'Second Brain Assistant':'مساعد العقل الثاني','Grounded in':'مبني على','notes':'ملاحظات','Clear':'مسح','Sources':'المصادر',
+ "Hi Alex, I'm your Second Brain. I search across your notes, ideas and projects, then answer with sources. What would you like to explore?":'أهلاً أليكس، أنا عقلك الثاني. أبحث في ملاحظاتك وأفكارك ومشاريعك ثم أجيب مع ذكر المصادر. ماذا تود أن تستكشف؟',
+ 'What do I know about pricing?':'ماذا أعرف عن التسعير؟','Summarize my ideas':'لخّص أفكاري','What am I working on?':'على ماذا أعمل؟','How can I be more productive?':'كيف أكون أكثر إنتاجية؟',
+ 'Ask anything about your notes…':'اسأل أي شيء عن ملاحظاتك…',
+ 'Filter notes…':'تصفية الملاحظات…','Note':'ملاحظة','Idea':'فكرة','All':'الكل','ideas':'أفكار','Empty note':'ملاحظة فارغة','No notes match. Try another filter or create one.':'لا توجد ملاحظات مطابقة. جرّب فلترًا آخر أو أنشئ ملاحظة.',
+ '💡 Idea':'💡 فكرة','📝 Note':'📝 ملاحظة','Title':'العنوان','Tags, comma separated':'الوسوم، مفصولة بفواصل','Start writing…':'ابدأ الكتابة…','Autosaved ·':'حُفظ تلقائيًا ·','words':'كلمة',
+ 'Select a note or create a new one':'اختر ملاحظة أو أنشئ ملاحظة جديدة','Pin':'تثبيت','Delete':'حذف','note':'ملاحظة','idea':'فكرة',
+ 'All projects':'كل المشاريع','Add a task…':'أضف مهمة…','Add':'إضافة','To do':'للتنفيذ','In progress':'قيد التنفيذ','Done':'منجز','Nothing here':'لا شيء هنا','Move back':'رجوع','Move forward':'تقدّم',
+ 'Drag nodes · click to inspect':'اسحب العُقد · انقر للفحص','Open note':'فتح الملاحظة','Knowledge graph':'خريطة المعرفة',
+ 'Notes connect when they share tags. Bigger nodes carry more topics. Select a node to explore its neighborhood.':'ترتبط الملاحظات عندما تشترك في الوسوم. العُقد الأكبر تحمل مواضيع أكثر. اختر عقدة لاستكشاف محيطها.',
+ 'nodes':'عقدة','links':'روابط','connections':'ارتباطات',
+ 'Search notes, ideas, tasks, projects…':'ابحث في الملاحظات والأفكار والمهام والمشاريع…','Project':'مشروع','project':'مشروع','todo':'للتنفيذ','doing':'قيد التنفيذ','done':'منجز',
+ 'No results for “':'لا نتائج لـ “','Task added':'تمت إضافة المهمة','Note deleted':'تم حذف الملاحظة','Idea captured to your brain':'تم حفظ الفكرة في عقلك',
+};
+const RX:[RegExp,(m:string[])=>string][] = [
+ [/^(\d+)h ago$/,m=>`منذ ${m[1]} ساعة`],[/^(\d+)d ago$/,m=>`منذ ${m[1]} أيام`],[/^(\d+)w ago$/,m=>`منذ ${m[1]} أسبوع`],
+ [/^(\d+) captures$/,m=>`${m[1]} تدوينات`],[/^New (note|idea) created$/,m=>m[1]==='idea'?'تم إنشاء فكرة جديدة':'تم إنشاء ملاحظة جديدة'],
+];
+Object.assign(AR,{'of 5 MB used':'من 5 ميغابايت','Add tags to your notes and I will find patterns across them.':'أضف وسومًا إلى ملاحظاتك وسأكتشف الأنماط بينها.','Your most-used topic is':'موضوعك الأكثر استخدامًا هو','across':'عبر','notes. Want a summary?':'ملاحظة. هل تريد ملخصًا؟'});
+RX.push([/^(\d+)m ago$/,m=>`منذ ${m[1]} دقيقة`]);
+Object.assign(AR,{"Hi Alex, I'm your Second Brain. Ask me anything. I can explain, write, plan and research, and I'll use your notes and projects whenever they help. What's on your mind?":'أهلاً أليكس، أنا عقلك الثاني. اسألني عن أي شيء، فأنا أشرح وأكتب وأخطط وأبحث، وأستعين بملاحظاتك ومشاريعك كلما أفادت. بماذا تفكر؟','Explain quantum computing simply':'اشرح الحوسبة الكمومية ببساطة','Plan a 3-day trip to Istanbul':'خطّط لرحلة 3 أيام إلى إسطنبول','Give me a weekly study plan':'أعطني خطة دراسة أسبوعية','Ask anything ·':'اسأل عن أي شيء ·','notes connected':'ملاحظات متصلة','Ask me anything…':'اسألني عن أي شيء…','Save to notes':'حفظ في الملاحظات','Saved to your notes':'تم الحفظ في ملاحظاتك'});
+const trText = (s:string) => { const k=s.trim(); if(!k) return s; let r:string|undefined = AR[k]; if(!r) for(const [re,f] of RX){ const m=k.match(re); if(m){ r=f(Array.from(m)); break; } } return r?s.replace(k,r):s; };
+const textRec = new WeakMap<Node,any>(); const attrRec = new WeakMap<Element,any>();
+let i18nLang = 'en'; let mo:MutationObserver|null = null; let raf = 0;
+function sweep(){
+ const ar = i18nLang==='ar';
+ if(mo) mo.disconnect();
+ const w = document.createTreeWalker(document.getElementById('root') as Node,NodeFilter.SHOW_TEXT);
+ let n:Node|null;
+ while((n=w.nextNode())){
+  const cur = n.nodeValue||''; const r = textRec.get(n);
+  if(r&&cur===r.t){ if(!ar){ n.nodeValue=r.o; textRec.delete(n); } continue; }
+  if(r) textRec.delete(n);
+  if(ar){ const t=trText(cur); if(t!==cur){ textRec.set(n,{o:cur,t}); n.nodeValue=t; } }
+ }
+ document.querySelectorAll('#root [placeholder],#root [title]').forEach(el=>{
+  const rr = attrRec.get(el)||{};
+  for(const a of ['placeholder','title']){
+   const cur = el.getAttribute(a); if(cur===null) continue; const r = rr[a];
+   if(r&&cur===r.t){ if(!ar){ el.setAttribute(a,r.o); delete rr[a]; } continue; }
+   if(r) delete rr[a];
+   if(ar){ const t=trText(cur); if(t!==cur){ rr[a]={o:cur,t}; el.setAttribute(a,t); } }
+  }
+  attrRec.set(el,rr);
+ });
+ document.querySelectorAll('#root input,#root textarea').forEach(el=>el.setAttribute('dir','auto'));
+ if(mo) mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['placeholder','title']});
+}
+function startI18n(lang:string){
+ i18nLang = lang;
+ if(!mo) mo = new MutationObserver(()=>{ cancelAnimationFrame(raf); raf = requestAnimationFrame(sweep); });
+ sweep();
+}
+
+const STOP = new Set('the and for what how about with that this can you tell give show are was were from have has not but your why who when where which into out'.split(' '));
+const words = (s:string) => (s.toLowerCase().match(/[a-z0-9]+/g)||[]).filter(w=>w.length>2&&!STOP.has(w));
+function respond(q:string,notes:Note[],tasks:Task[]):{text:string;src:string[]} {
+ const l = q.toLowerCase();
+ if(/(task|todo|working on|progress)/.test(l)){
+  const d = tasks.filter(t=>t.status==='doing');
+  return {text:`You have ${d.length} tasks in progress: ${d.map(t=>t.title).join('; ')||'none'}. ${tasks.filter(t=>t.status==='todo').length} more are queued and ${tasks.filter(t=>t.status==='done').length} are done. Focus on one in-progress item before pulling new work.`,src:[]};
+ }
+ if(/idea/.test(l)){
+  const ids = notes.filter(n=>n.kind==='idea');
+  return {text:`You've captured ${ids.length} ideas. The strongest cluster is AI + knowledge tooling: ${ids.map(n=>n.title).join(', ')}. Consider prototyping retrieval first, since the others build on it.`,src:ids.slice(0,4).map(n=>n.id)};
+ }
+ const qw = words(q);
+ const hits = notes.map(n=>({n,s:qw.reduce((a,w)=>a+(n.title.toLowerCase().includes(w)?3:0)+(n.tags.some(t=>t.includes(w))?2:0)+(n.body.toLowerCase().includes(w)?1:0),0)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,3);
+ if(!hits.length) return {text:"I couldn't find notes related to that yet. Capture a thought on it and I'll connect it to the rest of your knowledge automatically.",src:[]};
+ return {text:`I found ${hits.length} related note${hits.length>1?'s':''}. `+hits.map(h=>`“${h.n.title}”: ${h.n.body.split('. ')[0].replace(/\.$/,'')}.`).join(' ')+' Together these point to a pattern worth turning into a concrete next step.',src:hits.map(h=>h.n.id)};
+}
+
+/* ───────────── Sidebar ───────────── */
+const NAV:[View,string,string][] = [['dash','Dashboard','home'],['chat','AI Chat','chat'],['notes','Notes & Ideas','note'],['projects','Projects','kanban'],['graph','Knowledge Graph','graph']];
+function Sidebar({view,go,collapsed,setCollapsed,open,setOpen,search,used}:any){
+ return (<>
+  {open && <div className="fixed inset-0 bg-black/60 z-30 md:hidden pop" onClick={()=>setOpen(false)}/>}
+  <aside className={'side glass fixed md:static inset-y-0 left-0 z-40 flex flex-col p-3 transition-all duration-300 '+(open?'translate-x-0 ':'-translate-x-full md:translate-x-0 ')+(collapsed?'md:w-[76px] w-64':'w-64')} style={{borderRadius:0,borderTop:0,borderBottom:0,borderLeft:0}}>
+   <div className="flex items-center gap-3 px-2 py-3">
+    <div className="neon w-9 h-9 rounded-xl grid place-items-center"><Icon n="spark" c="text-white"/></div>
+    <div className={collapsed?'md:hidden':''}><div className="font-semibold leading-tight">Second Brain</div><div className="text-[11px] text-purple-300/70">AI knowledge OS</div></div>
+    <button className="ml-auto md:hidden" onClick={()=>setOpen(false)}><Icon n="x"/></button>
+   </div>
+   <button onClick={search} className="glass rounded-xl flex items-center gap-3 px-3 py-2.5 my-3 text-sm text-purple-200/70 hover:text-white transition">
+    <Icon n="search"/><span className={'flex-1 text-left '+(collapsed?'md:hidden':'')}>Search…</span><kbd className={'text-[10px] border border-white/15 rounded px-1.5 '+(collapsed?'md:hidden':'')}>⌘K</kbd>
+   </button>
+   <nav className="flex flex-col gap-1">
+    {NAV.map(([id,label,ic])=>(
+     <button key={id} onClick={()=>go(id)} title={label} className={'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition '+(view===id?'bg-purple-500/20 text-white shadow-[inset_0_0_0_1px_rgba(168,85,247,.5),0_0_18px_rgba(168,85,247,.25)]':'text-purple-100/60 hover:bg-white/5 hover:text-white')}>
+      <Icon n={ic} c={view===id?'text-purple-300':''}/><span className={collapsed?'md:hidden':''}>{label}</span>
+     </button>))}
+   </nav>
+   <div className="mt-auto">
+    <div className={'glass rounded-2xl p-3 mb-3 '+(collapsed?'md:hidden':'')}>
+     <div className="text-xs text-purple-300 mb-1">Brain capacity</div>
+     <div className="h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full neon rounded-full transition-all duration-500" style={{width:Math.max(2,used/52428.8)+'%'}}/></div>
+     <div className="text-[11px] text-purple-200/60 mt-1.5">{fmtB(used)} of 5 MB used</div>
+    </div>
+    <button onClick={()=>setCollapsed(!collapsed)} className="hidden md:flex w-full items-center gap-3 px-3 py-2 rounded-xl text-sm text-purple-100/60 hover:bg-white/5 hover:text-white">
+     <Icon n={collapsed?'right':'left'}/><span className={collapsed?'hidden':''}>Collapse</span>
+    </button>
+   </div>
+  </aside>
+ </>);
+}
+
+/* ───────────── Dashboard ───────────── */
+function Dashboard({notes,tasks,go,openNote,capture,askAI}:any){
+ const [txt,setTxt] = useState('');
+ const add = () => { if(!txt.trim()) return; capture(txt.trim()); setTxt(''); };
+ const links = useMemo(()=>{let c=0;for(let i=0;i<notes.length;i++)for(let j=i+1;j<notes.length;j++)if(notes[i].tags.some((t:string)=>notes[j].tags.includes(t)))c++;return c;},[notes]);
+ const stats = [['Notes',notes.filter((n:Note)=>n.kind==='note').length,'note'],['Ideas',notes.filter((n:Note)=>n.kind==='idea').length,'bulb'],['Active tasks',tasks.filter((t:Task)=>t.status!=='done').length,'kanban'],['Connections',links,'graph']];
+ const day0 = new Date(); day0.setHours(0,0,0,0);
+ const bars = Array.from({length:7},(_,i)=>{ const s=day0.getTime()-(6-i)*864e5; return notes.filter((n:Note)=>n.created>=s&&n.created<s+864e5).length; });
+ const mx = Math.max(1,...bars); const total = bars.reduce((a,b)=>a+b,0);
+ const dl = (i:number) => new Date(day0.getTime()-(6-i)*864e5).toLocaleDateString(document.documentElement.lang==='ar'?'ar':'en',{weekday:'narrow'});
+ const top = useMemo(()=>{ const c:Record<string,number>={}; notes.forEach((n:Note)=>n.tags.forEach(t=>{ c[t]=(c[t]||0)+1; })); return Object.entries(c).sort((a,b)=>b[1]-a[1])[0]||null; },[notes]);
+ return (
+  <div className="max-w-6xl mx-auto fade space-y-6">
+   <div><h1 className="text-2xl md:text-3xl font-semibold">Good evening, Alex <span className="text-purple-400">✦</span></h1><p className="text-purple-200/60 mt-1">Your second brain holds {notes.length} thoughts and {links} connections.</p></div>
+   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+    {stats.map(([l,v,ic]:any,i)=>(
+     <div key={l} className="glass rounded-2xl p-4 hover:-translate-y-1 hover:shadow-[0_0_28px_rgba(168,85,247,.25)] transition" style={{animationDelay:i*60+'ms'}}>
+      <div className="flex justify-between text-purple-300/80 text-sm">{l}<Icon n={ic} c="w-4 h-4"/></div>
+      <div className="text-3xl font-semibold mt-2">{v}</div>
+     </div>))}
+   </div>
+   <div className="glass rounded-2xl p-4 md:p-5">
+    <div className="flex items-center gap-2 mb-3 text-sm text-purple-200"><Icon n="bulb" c="w-4 h-4 text-purple-400"/>Quick capture</div>
+    <div className="flex gap-2"><input className="inp" placeholder="Capture a thought or idea… press Enter" value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>e.key==='Enter'&&add()}/><Btn neon onClick={add}><Icon n="plus" c="w-4 h-4"/><span className="hidden sm:inline">Capture</span></Btn></div>
+   </div>
+   <div className="grid lg:grid-cols-3 gap-4">
+    <div className="glass rounded-2xl p-5 lg:col-span-2">
+     <div className="flex justify-between items-center mb-3"><h2 className="font-medium">Recent notes</h2><button className="text-sm text-purple-300 hover:text-white" onClick={()=>go('notes')}>View all →</button></div>
+     <div className="divide-y divide-white/5">
+      {notes.slice(0,5).map((n:Note)=>(
+       <button key={n.id} onClick={()=>openNote(n.id)} className="w-full text-left py-3 flex items-center gap-3 group">
+        <span className={'w-2 h-2 rounded-full '+(n.kind==='idea'?'bg-cyan-400':'bg-purple-400')}/>
+        <div className="min-w-0 flex-1"><div className="truncate group-hover:text-purple-300 transition">{n.title}</div><div className="text-xs text-purple-200/50 truncate">{n.tags.map(t=>'#'+t).join(' ')}</div></div>
+        <span className="text-xs text-purple-200/40 shrink-0">{n.updated}</span>
+       </button>))}
+     </div>
+    </div>
+    <div className="space-y-4">
+     <div className="glass rounded-2xl p-5 border-purple-500/30 shadow-[0_0_30px_rgba(168,85,247,.15)]">
+      <div className="flex items-center gap-2 text-sm text-purple-300 mb-2"><Icon n="spark" c="w-4 h-4"/>AI insight</div>
+      <p className="text-sm text-purple-100/80">{top?<>Your most-used topic is <b>#{top[0]}</b> across {top[1]} notes. Want a summary?</>:'Add tags to your notes and I will find patterns across them.'}</p>
+      <Btn neon className="mt-3 w-full" onClick={()=>askAI(top?'What do I know about '+top[0]+'?':'Summarize my ideas')}>Ask Second Brain</Btn>
+     </div>
+     <div className="glass rounded-2xl p-5">
+      <h2 className="font-medium mb-3 text-sm">Captures this week <span className="text-purple-300">· {total}</span></h2>
+      <div className="flex items-end gap-2 h-24">{bars.map((b,i)=><div key={i} className="flex-1 rounded-t-md neon opacity-80 hover:opacity-100 transition-all" style={{height:Math.max(b/mx*100,3)+'%'}} title={b+' captures'}/>)}</div>
+      <div className="flex gap-2 mt-1 text-[10px] text-purple-200/40">{bars.map((_,i)=><span key={i} className="flex-1 text-center">{dl(i)}</span>)}</div>
+     </div>
+    </div>
+   </div>
+   <div className="glass rounded-2xl p-5">
+    <div className="flex justify-between items-center mb-4"><h2 className="font-medium">Project progress</h2><button className="text-sm text-purple-300 hover:text-white" onClick={()=>go('projects')}>Open board →</button></div>
+    <div className="grid md:grid-cols-3 gap-5">
+     {PROJECTS.map(p=>{const ts=tasks.filter((t:Task)=>t.project===p.id);const pc=ts.length?Math.round(ts.filter((t:Task)=>t.status==='done').length/ts.length*100):0;return(
+      <div key={p.id}><div className="flex justify-between text-sm mb-2"><span>{p.name}</span><span style={{color:p.color}}>{pc}%</span></div>
+      <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full transition-all duration-700" style={{width:pc+'%',background:p.color,boxShadow:'0 0 12px '+p.color}}/></div></div>);})}
+    </div>
+   </div>
+  </div>
+ );
+}
+
+/* ───────────── AI Chat ───────────── */
+function Chat({msgs,send,busy,clear,openNote,notes,saveNote}:any){
+ const [txt,setTxt] = useState('');
+ const end = useRef<HTMLDivElement>(null);
+ useEffect(()=>{end.current?.scrollIntoView({behavior:'smooth'});},[msgs]);
+ const go = (t:string) => { if(!t.trim()||busy) return; send(t.trim()); setTxt(''); };
+ return (
+  <div className="max-w-3xl mx-auto h-full flex flex-col fade">
+   <div className="flex items-center justify-between mb-4"><div className="flex items-center gap-3"><div className="neon w-10 h-10 rounded-xl grid place-items-center"><Icon n="spark" c="text-white"/></div><div><h1 className="font-semibold">Second Brain Assistant</h1><div className="text-xs text-emerald-400 flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400"/>Ask anything · {notes.length} notes connected</div></div></div><Btn onClick={clear}><Icon n="trash" c="w-4 h-4"/>Clear</Btn></div>
+   <div className="flex-1 overflow-auto space-y-4 pr-1 min-h-0">
+    {msgs.map((m:Msg,i:number)=>(
+     <div key={i} className={'flex pop '+(m.role==='user'?'justify-end':'justify-start')}>
+      <div className={'max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed '+(m.role==='user'?'neon text-white rounded-br-md':'glass rounded-bl-md')}>
+       {m.text||<span className="flex gap-1 py-1">{[0,1,2].map(d=><span key={d} className="dot w-1.5 h-1.5 rounded-full bg-purple-300" style={{animationDelay:d*.15+'s'}}/>)}</span>}
+       {m.role==='ai'&&!!m.text&&i>0&&<button onClick={()=>saveNote(i)} className="mt-3 text-xs text-purple-300 hover:text-white flex items-center gap-1.5"><Icon n="plus" c="w-3.5 h-3.5"/>Save to notes</button>}
+       {!!m.src?.length && <div className="mt-3 pt-3 border-t border-white/10"><div className="text-[11px] uppercase tracking-wider text-purple-300/70 mb-2">Sources</div><div className="flex flex-wrap gap-2">{m.src.map(id=>{const n=notes.find((x:Note)=>x.id===id);return n?<button key={id} onClick={()=>openNote(id)} className="text-xs px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-400/30 hover:bg-purple-500/40 transition">{n.title}</button>:null;})}</div></div>}
+      </div>
+     </div>))}
+    <div ref={end}/>
+   </div>
+   <div className="flex flex-wrap gap-2 mt-3">{SUGGEST.map(s=><button key={s} onClick={()=>go(s)} className="text-xs glass rounded-full px-3 py-1.5 text-purple-200 hover:bg-purple-500/20 transition">{s}</button>)}</div>
+   <div className="glass rounded-2xl p-2 mt-3 flex gap-2 items-center">
+    <input className="bg-transparent outline-none flex-1 px-3 py-2 text-sm placeholder:text-[#7d7694]" placeholder="Ask me anything…" value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>e.key==='Enter'&&go(txt)}/>
+    <button onClick={()=>go(txt)} disabled={busy} className="neon w-10 h-10 rounded-xl grid place-items-center disabled:opacity-50 active:scale-90 transition"><Icon n="send" c="w-4 h-4 text-white"/></button>
+   </div>
+  </div>
+ );
+}
+
+/* ───────────── Notes & Ideas ───────────── */
+function Notes({notes,sel,setSel,upd,add,del}:any){
+ const [q,setQ] = useState(''); const [tag,setTag] = useState(''); const [kind,setKind] = useState('all');
+ const tags = useMemo(()=>Array.from(new Set(notes.flatMap((n:Note)=>n.tags))).sort() as string[],[notes]);
+ const list = notes.filter((n:Note)=>(kind==='all'||n.kind===kind)&&(!tag||n.tags.includes(tag))&&(n.title+n.body+n.tags.join(' ')).toLowerCase().includes(q.toLowerCase())).sort((a:Note,b:Note)=>Number(b.pinned)-Number(a.pinned));
+ const cur:Note|undefined = notes.find((n:Note)=>n.id===sel);
+ return (
+  <div className="max-w-6xl mx-auto fade grid lg:grid-cols-[360px_1fr] gap-4 lg:h-full">
+   <div className={'flex flex-col min-h-0 '+(sel?'hidden lg:flex':'')}>
+    <div className="flex gap-2 mb-3"><input className="inp" placeholder="Filter notes…" value={q} onChange={e=>setQ(e.target.value)}/><Btn neon onClick={()=>add('note')}><Icon n="plus" c="w-4 h-4"/>Note</Btn><Btn onClick={()=>add('idea')}><Icon n="bulb" c="w-4 h-4 text-cyan-300"/></Btn></div>
+    <div className="flex gap-2 mb-3">{['all','note','idea'].map(k=><button key={k} onClick={()=>setKind(k)} className={'px-3 py-1 rounded-lg text-xs capitalize transition '+(kind===k?'neon text-white':'glass text-purple-200')}>{k==='all'?'All':k+'s'}</button>)}</div>
+    <div className="flex flex-wrap gap-1.5 mb-3">{tags.map(t=><Tag key={t} t={t} on={tag===t} onClick={()=>setTag(tag===t?'':t)}/>)}</div>
+    <div className="space-y-2 overflow-auto min-h-0 pr-1">
+     {list.map((n:Note)=>(
+      <button key={n.id} onClick={()=>setSel(n.id)} className={'w-full text-left glass rounded-xl p-3.5 transition hover:-translate-y-0.5 '+(sel===n.id?'!border-purple-400 shadow-[0_0_20px_rgba(168,85,247,.3)]':'')}>
+       <div className="flex items-center gap-2"><span className={'w-2 h-2 rounded-full '+(n.kind==='idea'?'bg-cyan-400':'bg-purple-400')}/><span className="font-medium truncate flex-1">{n.title}</span>{n.pinned&&<Icon n="pin" c="w-3.5 h-3.5 text-purple-300"/>}</div>
+       <p className="text-xs text-purple-100/55 mt-1.5 line-clamp-2">{n.body||'Empty note'}</p>
+       <div className="text-[11px] text-purple-200/40 mt-2">{n.updated} · {n.tags.map(t=>'#'+t).join(' ')}</div>
+      </button>))}
+     {!list.length && <div className="text-center text-purple-200/50 py-10 text-sm">No notes match. Try another filter or create one.</div>}
+    </div>
+   </div>
+   {cur ? (
+    <div key={cur.id} className="glass rounded-2xl p-4 md:p-6 flex flex-col pop min-h-[60vh]">
+     <div className="flex items-center gap-2 mb-4">
+      <button className="lg:hidden glass rounded-lg p-2" onClick={()=>setSel(null)}><Icon n="left" c="w-4 h-4"/></button>
+      <button onClick={()=>upd(cur.id,{kind:cur.kind==='note'?'idea':'note'})} className={'px-3 py-1 rounded-lg text-xs border '+(cur.kind==='idea'?'border-cyan-400/50 text-cyan-300 bg-cyan-400/10':'border-purple-400/50 text-purple-300 bg-purple-400/10')}>{cur.kind==='idea'?'💡 Idea':'📝 Note'}</button>
+      <div className="ml-auto flex gap-2"><button onClick={()=>upd(cur.id,{pinned:!cur.pinned})} className={'glass rounded-lg p-2 '+(cur.pinned?'text-purple-300 shadow-[0_0_14px_rgba(168,85,247,.5)]':'')} title="Pin"><Icon n="pin" c="w-4 h-4"/></button><button onClick={()=>del(cur.id)} className="glass rounded-lg p-2 hover:text-red-400" title="Delete"><Icon n="trash" c="w-4 h-4"/></button></div>
+     </div>
+     <input className="bg-transparent outline-none text-2xl font-semibold mb-3 w-full" value={cur.title} onChange={e=>upd(cur.id,{title:e.target.value})} placeholder="Title"/>
+     <input key={'t'+cur.id} className="inp mb-3 text-sm" defaultValue={cur.tags.join(', ')} onBlur={e=>upd(cur.id,{tags:e.target.value.split(',').map(t=>t.trim().toLowerCase().replace(/^#/,'')).filter(Boolean)})} placeholder="Tags, comma separated"/>
+     <textarea className="bg-transparent outline-none flex-1 resize-none text-[15px] leading-relaxed min-h-[260px]" value={cur.body} onChange={e=>upd(cur.id,{body:e.target.value})} placeholder="Start writing…"/>
+     <div className="text-xs text-purple-200/40 mt-3">Autosaved · {cur.body.trim()?cur.body.trim().split(/\s+/).length:0} words</div>
+    </div>
+   ) : <div className="hidden lg:grid glass rounded-2xl place-items-center text-purple-200/50 text-sm"><div className="text-center"><Icon n="note" c="w-10 h-10 mx-auto mb-3 text-purple-400/60"/>Select a note or create a new one</div></div>}
+  </div>
+ );
+}
+
+/* ───────────── Projects ───────────── */
+const COLS:[Task['status'],string][] = [['todo','To do'],['doing','In progress'],['done','Done']];
+function Projects({tasks,setTasks,flash}:any){
+ const [pf,setPf] = useState('all'); const [txt,setTxt] = useState(''); const [pj,setPj] = useState('p1');
+ const vis = tasks.filter((t:Task)=>pf==='all'||t.project===pf);
+ const order = ['todo','doing','done'];
+ const move = (id:string,d:number) => setTasks((ts:Task[])=>ts.map(t=>t.id===id?{...t,status:order[Math.min(2,Math.max(0,order.indexOf(t.status)+d))] as Task['status']}:t));
+ const add = () => { if(!txt.trim()) return; setTasks((ts:Task[])=>[{id:uid(),title:txt.trim(),project:pj,status:'todo'},...ts]); setTxt(''); flash('Task added'); };
+ return (
+  <div className="max-w-6xl mx-auto fade space-y-5">
+   <div className="flex flex-wrap items-center gap-3 justify-between"><h1 className="text-2xl font-semibold">Projects</h1>
+    <div className="flex flex-wrap gap-2">{[{id:'all',name:'All projects',color:'#a855f7'},...PROJECTS].map(p=><button key={p.id} onClick={()=>setPf(p.id)} className={'px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-2 '+(pf===p.id?'neon text-white':'glass text-purple-200')}><span className="w-2 h-2 rounded-full" style={{background:p.color}}/>{p.name}</button>)}</div></div>
+   <div className="glass rounded-2xl p-3 flex flex-col sm:flex-row gap-2"><input className="inp" placeholder="Add a task…" value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>e.key==='Enter'&&add()}/><select className="inp sm:w-52" value={pj} onChange={e=>setPj(e.target.value)}>{PROJECTS.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><Btn neon onClick={add}><Icon n="plus" c="w-4 h-4"/>Add</Btn></div>
+   <div className="grid md:grid-cols-3 gap-4">
+    {COLS.map(([st,label])=>{const items=vis.filter((t:Task)=>t.status===st);return(
+     <div key={st} className="glass rounded-2xl p-3">
+      <div className="flex items-center justify-between px-2 py-2 text-sm"><span className="font-medium">{label}</span><span className="text-xs px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200">{items.length}</span></div>
+      <div className="space-y-2 min-h-[80px]">
+       {items.map((t:Task)=>{const p=PROJECTS.find(x=>x.id===t.project)!;return(
+        <div key={t.id} className="pop rounded-xl bg-white/[.04] border border-white/[.07] p-3 hover:border-purple-400/50 transition group">
+         <div className={'text-sm '+(st==='done'?'line-through text-purple-200/50':'')}>{t.title}</div>
+         <div className="flex items-center justify-between mt-3">
+          <span className="text-[11px] flex items-center gap-1.5 text-purple-200/60"><span className="w-1.5 h-1.5 rounded-full" style={{background:p.color}}/>{p.name}</span>
+          <span className="flex gap-1 opacity-70 group-hover:opacity-100">
+           {st!=='todo'&&<button title="Move back" onClick={()=>move(t.id,-1)} className="glass rounded-md p-1 hover:text-purple-300"><Icon n="left" c="w-3.5 h-3.5"/></button>}
+           {st!=='done'&&<button title="Move forward" onClick={()=>move(t.id,1)} className="glass rounded-md p-1 hover:text-purple-300"><Icon n="right" c="w-3.5 h-3.5"/></button>}
+           <button title="Delete" onClick={()=>setTasks((ts:Task[])=>ts.filter(x=>x.id!==t.id))} className="glass rounded-md p-1 hover:text-red-400"><Icon n="trash" c="w-3.5 h-3.5"/></button>
+          </span>
+         </div>
+        </div>);})}
+       {!items.length&&<div className="text-xs text-center text-purple-200/40 py-6">Nothing here</div>}
+      </div>
+     </div>);})}
+   </div>
+  </div>
+ );
+}
+
+/* ───────────── Knowledge Graph ───────────── */
+function Graph({notes,openNote}:any){
+ const edges = useMemo(()=>{const e:{a:string;b:string;w:number}[]=[];for(let i=0;i<notes.length;i++)for(let j=i+1;j<notes.length;j++){const w=notes[i].tags.filter((t:string)=>notes[j].tags.includes(t)).length;if(w)e.push({a:notes[i].id,b:notes[j].id,w});}return e;},[notes]);
+ const key = notes.map((n:Note)=>n.id+n.tags.join()).join('|');
+ const [pos,setPos] = useState<Record<string,any>>({});
+ const [hov,setHov] = useState<string|null>(null); const [sel,setSel] = useState<string|null>(null);
+ const drag = useRef<string|null>(null); const svg = useRef<SVGSVGElement>(null);
+ useEffect(()=>{
+  const p:Record<string,any>={}; const N=notes.length||1;
+  notes.forEach((n:Note,i:number)=>{const a=i/N*6.283;p[n.id]={x:400+Math.cos(a)*180,y:260+Math.sin(a)*140,vx:0,vy:0};});
+  for(let it=0;it<300;it++){
+   for(const a of notes)for(const b of notes){if(a.id>=b.id)continue;const A=p[a.id],B=p[b.id];const dx=A.x-B.x,dy=A.y-B.y,d2=dx*dx+dy*dy+.01,d=Math.sqrt(d2),f=3200/d2;A.vx+=dx/d*f;A.vy+=dy/d*f;B.vx-=dx/d*f;B.vy-=dy/d*f;}
+   for(const e of edges){const A=p[e.a],B=p[e.b];const dx=B.x-A.x,dy=B.y-A.y,d=Math.sqrt(dx*dx+dy*dy)+.01,f=(d-110)*.02*e.w;A.vx+=dx/d*f;A.vy+=dy/d*f;B.vx-=dx/d*f;B.vy-=dy/d*f;}
+   for(const n of notes){const q=p[n.id];q.vx+=(400-q.x)*.01;q.vy+=(260-q.y)*.01;q.x=Math.min(760,Math.max(40,q.x+q.vx*.5));q.y=Math.min(480,Math.max(40,q.y+q.vy*.5));q.vx*=.6;q.vy*=.6;}
+  }
+  setPos(p);
+ },[key]);
+ const move = (e:any) => { const id=drag.current; if(!id||!svg.current) return; const r=svg.current.getBoundingClientRect(); const x=Math.min(780,Math.max(20,(e.clientX-r.left)/r.width*800)),y=Math.min(500,Math.max(20,(e.clientY-r.top)/r.height*520)); setPos(p=>({...p,[id]:{...p[id],x,y}})); };
+ const act = hov||sel;
+ const nb = (id:string) => edges.filter(e=>e.a===id||e.b===id).map(e=>e.a===id?e.b:e.a);
+ const near = act?nb(act):[];
+ const cur:Note|undefined = notes.find((n:Note)=>n.id===sel);
+ return (
+  <div className="max-w-6xl mx-auto fade grid lg:grid-cols-[1fr_300px] gap-4">
+   <div className="glass rounded-2xl p-2 md:p-3 relative overflow-hidden">
+    <div className="absolute top-4 left-4 z-10 text-xs flex gap-4 text-purple-100/70"><span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-purple-500"/>Note</span><span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-cyan-400"/>Idea</span><span className="hidden sm:inline text-purple-200/40">Drag nodes · click to inspect</span></div>
+    <svg ref={svg} viewBox="0 0 800 520" className="w-full touch-none select-none" style={{maxHeight:'72vh'}} onPointerMove={move} onPointerUp={()=>{drag.current=null;}} onPointerLeave={()=>{drag.current=null;}}>
+     <defs><filter id="gl"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+     {edges.map(e=>{const A=pos[e.a],B=pos[e.b];if(!A||!B)return null;const on=act&&(e.a===act||e.b===act);return <line key={e.a+e.b} x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke={on?'#c084fc':'#a855f7'} strokeOpacity={act?(on?.9:.08):.28} strokeWidth={on?2.2:e.w}/>;})}
+     {notes.map((n:Note)=>{const p=pos[n.id];if(!p)return null;const r=9+n.tags.length*2.5;const dim=act&&act!==n.id&&!near.includes(n.id);const c=n.kind==='idea'?'#22d3ee':'#a855f7';return(
+      <g key={n.id} transform={`translate(${p.x},${p.y})`} style={{cursor:'grab',opacity:dim?.25:1,transition:'opacity .2s'}} onPointerDown={e=>{drag.current=n.id;setSel(n.id);(e.target as Element).releasePointerCapture?.(e.pointerId);}} onPointerEnter={()=>setHov(n.id)} onPointerLeave={()=>setHov(null)}>
+       <circle r={r+7} fill={c} opacity={act===n.id?.25:.08}/>
+       <circle r={r} fill={c} filter="url(#gl)" stroke={sel===n.id?'#fff':'none'} strokeWidth="2"/>
+       <text y={r+16} textAnchor="middle" fontSize="11" fill="#e9e5f5" opacity=".85">{n.title.length>22?n.title.slice(0,21)+'…':n.title}</text>
+      </g>);})}
+    </svg>
+   </div>
+   <div className="glass rounded-2xl p-5 self-start">
+    {cur ? (<div className="pop">
+     <div className="text-xs text-purple-300 mb-1 uppercase tracking-wider">{cur.kind}</div>
+     <h2 className="font-semibold text-lg mb-2">{cur.title}</h2>
+     <p className="text-sm text-purple-100/65 mb-3">{cur.body}</p>
+     <div className="flex flex-wrap gap-1.5 mb-4">{cur.tags.map(t=><Tag key={t} t={t}/>)}</div>
+     <div className="text-xs text-purple-300 mb-2">{nb(cur.id).length} connections</div>
+     <div className="space-y-1.5 mb-4">{nb(cur.id).map(id=>{const n=notes.find((x:Note)=>x.id===id);return <button key={id} onClick={()=>setSel(id)} className="block w-full text-left text-sm px-3 py-1.5 rounded-lg hover:bg-purple-500/20 transition">→ {n.title}</button>;})}</div>
+     <Btn neon className="w-full" onClick={()=>openNote(cur.id)}>Open note</Btn>
+    </div>) : (<div className="text-sm text-purple-200/60"><div className="text-white font-medium mb-2">Knowledge graph</div>Notes connect when they share tags. Bigger nodes carry more topics. Select a node to explore its neighborhood.<div className="grid grid-cols-2 gap-3 mt-4"><div className="rounded-xl bg-white/5 p-3"><div className="text-2xl font-semibold text-white">{notes.length}</div>nodes</div><div className="rounded-xl bg-white/5 p-3"><div className="text-2xl font-semibold text-white">{edges.length}</div>links</div></div></div>)}
+   </div>
+  </div>
+ );
+}
+
+/* ───────────── Smart search palette ───────────── */
+function Search({notes,tasks,onPick,onClose}:any){
+ const [q,setQ] = useState(''); const [i,setI] = useState(0);
+ const items = useMemo(()=>{
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const m = (s:string) => terms.every(t=>s.toLowerCase().includes(t));
+  const r:any[] = [
+   ...notes.filter((n:Note)=>m(n.title+' '+n.body+' '+n.tags.join(' '))).map((n:Note)=>({k:'note',id:n.id,t:n.title,s:n.body.slice(0,70)+'…',b:n.kind})),
+   ...tasks.filter((t:Task)=>m(t.title)).map((t:Task)=>({k:'task',id:t.id,t:t.title,s:PROJECTS.find(p=>p.id===t.project)?.name,b:t.status})),
+   ...PROJECTS.filter(p=>m(p.name)).map(p=>({k:'project',id:p.id,t:p.name,s:'Project',b:'project'})),
+  ];
+  return terms.length?r.slice(0,8):r.filter(x=>x.k!=='task').slice(0,6);
+ },[q,notes,tasks]);
+ useEffect(()=>setI(0),[q]);
+ const key = (e:any) => { if(e.key==='ArrowDown'){e.preventDefault();setI(x=>Math.min(items.length-1,x+1));} else if(e.key==='ArrowUp'){e.preventDefault();setI(x=>Math.max(0,x-1));} else if(e.key==='Enter'&&items[i]) onPick(items[i]); else if(e.key==='Escape') onClose(); };
+ return (
+  <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-4 pt-[12vh] pop" onClick={onClose}>
+   <div className="glass rounded-2xl w-full max-w-xl overflow-hidden shadow-[0_0_60px_rgba(168,85,247,.3)]" style={{background:'rgba(18,13,32,.92)'}} onClick={e=>e.stopPropagation()}>
+    <div className="flex items-center gap-3 px-4 border-b border-white/10"><Icon n="search" c="text-purple-300"/><input autoFocus className="bg-transparent outline-none flex-1 py-4 placeholder:text-[#7d7694]" placeholder="Search notes, ideas, tasks, projects…" value={q} onChange={e=>setQ(e.target.value)} onKeyDown={key}/><kbd className="text-[10px] border border-white/15 rounded px-1.5 text-purple-200/60">ESC</kbd></div>
+    <div className="max-h-[50vh] overflow-auto p-2">
+     {items.map((x,n)=>(
+      <button key={x.k+x.id} onMouseEnter={()=>setI(n)} onClick={()=>onPick(x)} className={'w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl transition '+(n===i?'bg-purple-500/25':'')}>
+       <Icon n={x.k==='note'?'note':x.k==='task'?'kanban':'graph'} c="text-purple-300"/>
+       <div className="min-w-0 flex-1"><div className="truncate text-sm">{x.t}</div><div className="truncate text-xs text-purple-200/50">{x.s}</div></div>
+       <span className="text-[10px] uppercase tracking-wider text-purple-300/70 border border-purple-400/30 rounded px-1.5 py-0.5">{x.b}</span>
+      </button>))}
+     {!items.length&&<div className="text-center text-sm text-purple-200/50 py-8">No results for “{q}”</div>}
+    </div>
+   </div>
+  </div>
+ );
+}
+
+/* ───────────── App shell ───────────── */
+function App(){
+ const [view,setView] = useState<View>('dash');
+ const [notes,setNotes] = useState<Note[]>(()=>(load('sb-notes',NOTES0) as any[]).map(norm));
+ const [tasks,setTasks] = useState<Task[]>(()=>load('sb-tasks',TASKS0));
+ const [sel,setSel] = useState<string|null>(null);
+ const [msgs,setMsgs] = useState<Msg[]>([{role:'ai',text:"Hi Alex, I'm your Second Brain. Ask me anything. I can explain, write, plan and research, and I'll use your notes and projects whenever they help. What's on your mind?"}]);
+ const [busy,setBusy] = useState(false);
+ const [collapsed,setCollapsed] = useState(false); const [open,setOpen] = useState(false); const [sOpen,setSOpen] = useState(false);
+ const [toast,setToast] = useState('');
+ useEffect(()=>save('sb-notes',notes),[notes]);
+ useEffect(()=>{ const f=()=>setNotes(ns=>ns.some(n=>n.updated!==ago(n.at))?ns.map(n=>({...n,updated:ago(n.at)})):ns); f(); const id=setInterval(f,30000); return ()=>clearInterval(id); },[]);
+ useEffect(()=>save('sb-tasks',tasks),[tasks]);
+ const [lang,setLang] = useState<string>(()=>load('sb-lang','en'));
+ useEffect(()=>{ save('sb-lang',lang); const el=document.documentElement; el.lang=lang; el.dir=lang==='ar'?'rtl':'ltr'; startI18n(lang); },[lang]);
+ const flash = (m:string) => { setToast(m); setTimeout(()=>setToast(''),2000); };
+ const go = (v:View) => { setView(v); setOpen(false); };
+ const openNote = (id:string) => { setSel(id); go('notes'); };
+ const upd = (id:string,patch:Partial<Note>) => setNotes(ns=>ns.map(n=>n.id===id?{...n,...patch,at:Date.now(),updated:'Just now'}:n));
+ const add = (kind:'note'|'idea') => { const n:Note={id:uid(),title:kind==='idea'?'Untitled idea':'Untitled note',body:'',tags:[],kind,pinned:false,updated:'Just now',at:Date.now(),created:Date.now()}; setNotes(ns=>[n,...ns]); setSel(n.id); flash('New '+kind+' created'); };
+ const del = (id:string) => { setNotes(ns=>ns.filter(n=>n.id!==id)); setSel(null); flash('Note deleted'); };
+ const capture = (t:string) => { const n:Note={id:uid(),title:t.length>48?t.slice(0,46)+'…':t,body:t,tags:['inbox'],kind:'idea',pinned:false,updated:'Just now',at:Date.now(),created:Date.now()}; setNotes(ns=>[n,...ns]); flash('Idea captured to your brain'); };
+ const send = async (q:string) => {
+  const base = msgs.length;
+  const hist = msgs.slice(1).filter(m=>m.text).slice(-8).map(m=>({role:m.role==='ai'?'assistant':'user',content:m.text}));
+  setMsgs(m=>[...m,{role:'user',text:q},{role:'ai',text:''}]); setBusy(true);
+  const patch = (text:string,src?:string[]) => setMsgs(m=>m.map((x,j)=>j===base+1?{...x,text,src}:x));
+  const used = new Set<string>();
+  try{
+   const sample:any = await (window as any).claude?.use('sample');
+   if(!sample) throw new Error('unavailable');
+   const tools = [
+    {name:'search_notes',description:"Search the user's notes and ideas by keywords. Returns matching notes with id, title, body, tags.",inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query']},execute:async(i:any)=>{const w=words(String(i.query||''));const r=notes.filter(n=>w.some(t=>(n.title+' '+n.body+' '+n.tags.join(' ')).toLowerCase().includes(t))).slice(0,6);r.forEach(n=>used.add(n.id));return r.map(n=>({id:n.id,title:n.title,body:n.body,tags:n.tags,kind:n.kind}));}},
+    {name:'list_tasks',description:'List all project tasks with their status and project name.',inputSchema:{type:'object',properties:{}},execute:async()=>tasks.map(t=>({title:t.title,status:t.status,project:PROJECTS.find(p=>p.id===t.project)?.name}))},
+   ];
+   const sys = 'You are Second Brain, an all-purpose AI assistant for Alex: you can discuss, explain, write, plan, code, translate and research anything. Alex also keeps notes and project tasks. Call search_notes when a question could relate to their own notes or ideas, and list_tasks for questions about their projects or workload. For everything else answer from your general knowledge without calling tools, and never claim something is in their notes unless a tool returned it. Be clear and genuinely helpful, plain text, about 200 words unless Alex asks for more. Today is December 7, 2026. The interface language code is '+document.documentElement.lang+'. If it is ar, or if Alex writes in Arabic, reply entirely in clear Modern Standard Arabic (notes may be in English; translate what you cite); otherwise reply in the language Alex writes.';
+   const res = await sample([...hist,{role:'user',content:sys+'\n\nAlex asks: '+q}],{tools,cache:false,onText:({text}:any)=>patch(text)});
+   patch(res.text,Array.from(used));
+  }catch(e:any){
+   if(document.documentElement.lang==='ar') patch('تعذّر الوصول إلى المساعد الذكي الآن. حاول مرة أخرى بعد قليل.');
+   else { const r = respond(q,notes,tasks); patch(r.text,r.src); }
+  }
+  setBusy(false);
+ };
+ const saveNote = (i:number) => { const a=msgs[i]; const q=msgs[i-1]?.text||'AI answer'; const t=Date.now(); setNotes(ns=>[{id:uid(),title:q.length>48?q.slice(0,46)+'…':q,body:a.text,tags:['ai-chat'],kind:'note',pinned:false,updated:'Just now',at:t,created:t},...ns]); flash('Saved to your notes'); };
+ const askAI = (q:string) => { go('chat'); setTimeout(()=>send(q),50); };
+ const pick = (x:any) => { setSOpen(false); if(x.k==='note') openNote(x.id); else go('projects'); };
+ useEffect(()=>{ const h=(e:KeyboardEvent)=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setSOpen(o=>!o);} }; window.addEventListener('keydown',h); return ()=>window.removeEventListener('keydown',h); },[]);
+ const title = NAV.find(n=>n[0]===view)![1];
+ return (
+  <div className="h-full flex overflow-hidden">
+   <Sidebar used={JSON.stringify([notes,tasks]).length} view={view} go={go} collapsed={collapsed} setCollapsed={setCollapsed} open={open} setOpen={setOpen} search={()=>{setOpen(false);setSOpen(true);}}/>
+   <main className="flex-1 min-w-0 flex flex-col">
+    <header className="flex items-center gap-3 px-4 md:px-8 py-3 border-b border-white/[.06]">
+     <button className="md:hidden glass rounded-lg p-2" onClick={()=>setOpen(true)}><Icon n="menu" c="w-4 h-4"/></button>
+     <div className="font-medium">{title}</div>
+     <div className="ml-auto flex items-center gap-2">
+      <Btn onClick={()=>setLang(lang==='ar'?'en':'ar')}>{lang==='ar'?'English':'العربية'}</Btn>
+      <Btn onClick={()=>setSOpen(true)}><Icon n="search" c="w-4 h-4"/><span className="hidden sm:inline">Search</span></Btn>
+      <Btn neon onClick={()=>add('idea')}><Icon n="plus" c="w-4 h-4"/><span className="hidden sm:inline">New idea</span></Btn>
+      <div className="w-9 h-9 rounded-full neon grid place-items-center text-sm font-semibold">A</div>
+     </div>
+    </header>
+    <div className={'flex-1 min-h-0 p-4 md:p-8 '+(view==='chat'||view==='notes'?'overflow-hidden':'overflow-auto')}>
+     {view==='dash'&&<Dashboard notes={notes} tasks={tasks} go={go} openNote={openNote} capture={capture} askAI={askAI}/>}
+     {view==='chat'&&<Chat saveNote={saveNote} msgs={msgs} send={send} busy={busy} clear={()=>setMsgs([msgs[0]])} openNote={openNote} notes={notes}/>}
+     {view==='notes'&&<Notes notes={notes} sel={sel} setSel={setSel} upd={upd} add={add} del={del}/>}
+     {view==='projects'&&<Projects tasks={tasks} setTasks={setTasks} flash={flash}/>}
+     {view==='graph'&&<Graph notes={notes} openNote={openNote}/>}
+    </div>
+   </main>
+   {sOpen&&<Search notes={notes} tasks={tasks} onPick={pick} onClose={()=>setSOpen(false)}/>}
+   {toast&&<div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 glass rounded-xl px-4 py-2.5 text-sm pop shadow-[0_0_24px_rgba(168,85,247,.4)]" style={{background:'rgba(18,13,32,.92)'}}>✓ {toast}</div>}
+  </div>
+ );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+<script>
+try{
+ var out=Babel.transform(document.getElementById('src').textContent,{presets:[['typescript',{isTSX:true,allExtensions:true}],'react'],filename:'app.tsx'}).code;
+ var s=document.createElement('script');s.textContent=out;document.body.appendChild(s);
+}catch(e){document.getElementById('root').innerHTML='<pre style="padding:2rem;color:#f87171;white-space:pre-wrap">'+String(e)+'</pre>';}
+</script>
+</body>
+</html>
